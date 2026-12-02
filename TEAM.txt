@@ -3,22 +3,22 @@ SECTION:       S19,S20
 
 ZIP_FILE:      CS213_A2_Part2_S05_ID1_ID2_ID3_ID4.zip
 
-ID1:           20250001
-NAME1:         Full Name
+ID1:           20250037
+NAME1:         Ahmed Adel
 FILES1:        Memory.h, Memory.cpp
 
-ID2:           20250002
-NAME2:         Full Name
+ID2:           20250349
+NAME2:         Abdelrahman Ahmed
 FILES2:        CPU.h, CPU.cpp
 
-ID3:           20250003
-NAME3:         Full Name
+ID3:           20250743
+NAME3:         Yahia Ahmed
 FILES3:        Machine.h, Machine.cpp
 
-ID4:           20250004
-NAME4:         Full Name
+ID4:           20251353
+NAME4:         Mohamed Mostafa
 FILES4:        A2-S05-IDs.cpp
 
-GITHUB:        https://github.com/...
+GITHUB:        https://github.com/mohamedmostafa-m/Board_Games.git
 VIDEO_DESIGN:  https://youtube.com/...
 VIDEO_GUI:     https://youtube.com/...   (leave blank if no GUI)
