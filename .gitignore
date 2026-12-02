@@ -1,0 +1,43 @@
+# Compiled Executables & Object Files (ممنوع رفعهم في التسليم)
+*.exe
+*.out
+*.app
+*.obj
+*.o
+*.ko
+*.elf
+*.ilk
+*.map
+*.idb
+*.pdb
+*.lib
+*.dll
+*.so
+*.dylib
+*.a
+
+# Visual Studio Folders & User Files
+.vs/
+Debug/
+Release/
+x64/
+x86/
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.ipch
+*.tlog
+*.log
+*.lastbuildstate
+*.vcxproj.FileListAbsolute.txt
+
+# VS Code Settings
+.vscode/
+
+# OS Generated Files
+.DS_Store
+Thumbs.db
+desktop.ini
