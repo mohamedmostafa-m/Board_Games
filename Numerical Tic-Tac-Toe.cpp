@@ -68,3 +68,61 @@ bool NumericalBoard::is_draw(const bgf::Player<int>& player) const {
 unique_ptr<bgf::Board<int>> NumericalBoard::clone() const {
     return make_unique<NumericalBoard>(*this);
 }
+
+
+vector<bgf::Move<int>> NumericalBoard::get_valid_moves(int symbol) const {
+    vector<bgf::Move<int>> moves;
+    int parity = symbol % 2;
+
+    for (int num = 1; num <= 9; ++num) {
+        if (!used[num] && (num % 2 == parity)) {
+            for (int i = 0; i < rows; ++i) {
+                for (int j = 0; j < columns; ++j) {
+                    if (board[i][j] == 0) {
+                        moves.emplace_back(i, j, num);
+                    }
+                }
+            }
+        }
+    }
+
+    return moves;
+}
+
+NumericalUI::NumericalUI()
+    : bgf::ConsoleUI<int>(3) {
+}
+
+shared_ptr<bgf::Player<int>> NumericalUI::create_player(string label, int symbol) {
+    string name = prompt_player_name(label);
+    bgf::PlayerType type = prompt_player_type(label);
+
+    if (type == bgf::PlayerType::RANDOM || type == bgf::PlayerType::AI) {
+        return make_shared<bgf::RandomPlayer<int>>(name, symbol);
+    }
+    return make_shared<bgf::Player<int>>(name, symbol, bgf::PlayerType::HUMAN);
+}
+
+array<shared_ptr<bgf::Player<int>>, 2> NumericalUI::setup_players() {
+    return {
+        create_player("Player 1 (Odd: 1,3,5,7,9)", 1),
+        create_player("Player 2 (Even: 2,4,6,8)", 2)
+    };
+}
+
+optional<bgf::Move<int>> NumericalUI::get_human_move(const bgf::Player<int>& player) {
+    int x, y, num;
+    bool is_odd = (player.get_symbol() % 2 == 1);
+
+    cout << "\n" << player.get_name()
+         << (is_odd ? " (Odd: 1,3,5,7,9)" : " (Even: 2,4,6,8)")
+         << ", enter x, y (0-2) and number: ";
+
+    while (!(cin >> x >> y >> num)) {
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+        cout << "Invalid input. Enter x, y (0-2) and number: ";
+    }
+
+    return bgf::Move<int>(x, y, num);
+}
