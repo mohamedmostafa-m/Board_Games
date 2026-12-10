@@ -1,6 +1,9 @@
 #include "BoardGame_Framework.h"
 #include "Numerical Tic-Tac-Toe.h"
 #include "Memory Tic-Tac-Toe.h"
+#include "Infinity Tic-Tac-Toe.h"
+#include "Misere Tic-Tac-Toe.h"
+#include "Diamond Tic-Tac-Toe.h"
 #include "5x5 Tic-Tac-Toe.h"
 #include "Word Tic-Tac-Toe.h"
 #include "4x4 Tic-Tac-Toe.h"
@@ -9,7 +12,6 @@
 #include <limits>
 using namespace std;
 
-
 int main() {
     while (true) {
         cout << "\n==============================\n"
@@ -17,11 +19,11 @@ int main() {
             << "==============================\n"
             << "1. Numerical Tic-Tac-Toe (3x3)\n"
             << "2. Memory Tic-Tac-Toe (3x3)\n"
-            << "3. Game 3 (Coming soon)\n"
-            << "4. Game 4 (Coming soon)\n"
-            << "5. 5x5 Tic-Tac-Toe\n"
-            << "6. Word Tic-Tac-Toe (3x3)\n"
-            << "7. Game 7 (Coming soon)\n"
+            << "3. Infinity Tic-Tac-Toe (3x3)\n"
+            << "4. Misere Tic-Tac-Toe (3x3)\n"
+            << "5. Diamond Tic-Tac-Toe (5x5)\n"
+            << "6. 5x5 Tic-Tac-Toe\n"
+            << "7. Word Tic-Tac-Toe (3x3)\n"
             << "8. Game 8 (Coming soon)\n"
             << "9. 4x4 Tic-Tac-Toe\n"
             << "10. Pyramid Tic-Tac-Toe\n"
@@ -45,16 +47,20 @@ int main() {
             run_memory_game();
             break;
         case 3:
+            play_infinity_xo();
+            break;
         case 4:
-            cout << "This game is not added yet.\n";
+            play_misere();
             break;
         case 5:
-            run_5x5_game();
+            play_diamond();
             break;
         case 6:
-            run_word_game();
+            run_5x5_game();
             break;
         case 7:
+            run_word_game();
+            break;
         case 8:
             cout << "This game is not added yet.\n";
             break;
