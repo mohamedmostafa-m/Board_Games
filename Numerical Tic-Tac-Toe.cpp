@@ -126,3 +126,12 @@ optional<bgf::Move<int>> NumericalUI::get_human_move(const bgf::Player<int>& pla
 
     return bgf::Move<int>(x, y, num);
 }
+
+void play_numerical_xo() {
+    auto ui = make_shared<NumericalUI>();
+    auto board = make_shared<NumericalBoard>();
+    auto players = ui->setup_players();
+
+    bgf::GameEngine<int> game(board, players, ui);
+    game.run();
+}

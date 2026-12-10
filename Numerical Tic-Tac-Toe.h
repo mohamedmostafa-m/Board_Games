@@ -35,3 +35,5 @@ public:
     array<shared_ptr<bgf::Player<int>>, 2> setup_players() override;
     optional<bgf::Move<int>> get_human_move(const bgf::Player<int>& player) override;
 };
+
+void play_numerical_xo();
