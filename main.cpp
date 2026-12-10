@@ -3,19 +3,11 @@
 #include "Memory Tic-Tac-Toe.h"
 #include "5x5 Tic-Tac-Toe.h"
 #include "Word Tic-Tac-Toe.h"
+#include "4x4 Tic-Tac-Toe.h"
+#include "Pyramid Tic-Tac-Toe.h"
 #include <iostream>
 #include <limits>
 using namespace std;
-
-
-void play_numerical_xo() {
-    auto ui = make_shared<NumericalUI>();
-    auto board = make_shared<NumericalBoard>();
-    auto players = ui->setup_players();
-
-    bgf::GameEngine<int> game(board, players, ui);
-    game.run();
-}
 
 
 int main() {
@@ -29,6 +21,10 @@ int main() {
             << "4. Game 4 (Coming soon)\n"
             << "5. 5x5 Tic-Tac-Toe\n"
             << "6. Word Tic-Tac-Toe (3x3)\n"
+            << "7. Game 7 (Coming soon)\n"
+            << "8. Game 8 (Coming soon)\n"
+            << "9. 4x4 Tic-Tac-Toe\n"
+            << "10. Pyramid Tic-Tac-Toe\n"
             << "0. Exit\n"
             << "Choose a game: ";
 
@@ -57,6 +53,16 @@ int main() {
             break;
         case 6:
             run_word_game();
+            break;
+        case 7:
+        case 8:
+            cout << "This game is not added yet.\n";
+            break;
+        case 9:
+            play_four_by_four();
+            break;
+        case 10:
+            play_pyramid_xo();
             break;
         default:
             cout << "Invalid choice. Try again.\n";
