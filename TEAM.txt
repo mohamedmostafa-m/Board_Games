@@ -1,24 +1,22 @@
 // File with team details and who did which part of the code
 SECTION:       S19,S20
 
-ZIP_FILE:      CS213_A2_Part2_S05_ID1_ID2_ID3_ID4.zip
+ZIP_FILE:      A3_S19_S20_Part1_Mahetab_20250037_20250349_20250743_20251353.zip
 
 ID1:           20250037
 NAME1:         Ahmed Adel
-FILES1:        Memory.h, Memory.cpp
+FILES1:        Numerical Tic-Tac-Toe.h, Numerical Tic-Tac-Toe.cpp
 
 ID2:           20250349
 NAME2:         Abdelrahman Ahmed
-FILES2:        CPU.h, CPU.cpp
+FILES2:        Memory Tic-Tac-Toe.h, Memory Tic-Tac-Toe.cpp
 
 ID3:           20250743
 NAME3:         Yahia Ahmed
-FILES3:        Machine.h, Machine.cpp
+FILES3:        Memory Tic-Tac-Toe.h, Memory Tic-Tac-Toe.cpp
 
 ID4:           20251353
 NAME4:         Mohamed Mostafa
-FILES4:        A2-S05-IDs.cpp
+FILES4:        Numerical Tic-Tac-Toe.h, Numerical Tic-Tac-Toe.cpp
 
 GITHUB:        https://github.com/mohamedmostafa-m/Board_Games.git
-VIDEO_DESIGN:  https://youtube.com/...
-VIDEO_GUI:     https://youtube.com/...   (leave blank if no GUI)
