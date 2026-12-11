@@ -186,6 +186,8 @@ shared_ptr<Player<char>> makeCharPlayer(int gameIdx, string name, char sym, Play
         case 3: return make_shared<WordAIPlayer>(name, sym);
         case 4: return make_shared<MisereAIPlayer>(name, sym);
         case 5: return make_shared<DiamondAIPlayer>(name, sym);
+        case 6: return make_shared<FourByFourAIPlayer>(name, sym, 5);
+        case 7: return make_shared<PyramidAIPlayer>(name, sym);
         default: return make_shared<RandomPlayer<char>>(name, sym);
     }
 }
