@@ -1,4 +1,5 @@
 #include "Pyramid Tic-Tac-Toe.h"
+#include <algorithm>
 #include <iostream>
 #include <limits>
 
@@ -92,8 +93,11 @@ shared_ptr<bgf::Player<char>> PyramidUI::create_player(string label, char symbol
     string name = prompt_player_name(label);
     bgf::PlayerType type = prompt_player_type(label);
 
-    if (type == bgf::PlayerType::RANDOM || type == bgf::PlayerType::AI) {
+    if (type == bgf::PlayerType::RANDOM) {
         return make_shared<bgf::RandomPlayer<char>>(name, symbol);
+    }
+    if (type == bgf::PlayerType::AI) {
+        return make_shared<PyramidAIPlayer>(name, symbol);
     }
     return make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
 }
@@ -117,6 +121,82 @@ optional<bgf::Move<char>> PyramidUI::get_human_move(const bgf::Player<char>& pla
     }
 
     return bgf::Move<char>(x, y, player.get_symbol());
+}
+
+PyramidAIPlayer::PyramidAIPlayer(string name, char symbol)
+    : bgf::Player<char>(name, symbol, bgf::PlayerType::AI) {
+}
+
+int PyramidAIPlayer::minimax(PyramidBoard& b, int depth, int alpha, int beta, bool isMax) const {
+    char me = this->symbol;
+    char opp = (me == 'X') ? 'O' : 'X';
+
+    bgf::Player<char> mePlayer("me", me, bgf::PlayerType::AI);
+    bgf::Player<char> oppPlayer("opp", opp, bgf::PlayerType::AI);
+
+    if (b.is_win(mePlayer)) return 100 - depth;
+    if (b.is_win(oppPlayer)) return -100 + depth;
+    if (b.get_n_moves() >= 9) return 0;
+
+    char currentSym = isMax ? me : opp;
+    vector<bgf::Move<char>> moves = b.get_valid_moves(currentSym);
+
+    sort(moves.begin(), moves.end(), [](const bgf::Move<char>& a, const bgf::Move<char>& c) {
+        return abs(a.get_y() - 2) < abs(c.get_y() - 2);
+    });
+
+    if (isMax) {
+        int best = -10000;
+        for (auto& m : moves) {
+            b.update_board(m);
+            int val = minimax(b, depth + 1, alpha, beta, false);
+            b.undo_move(m);
+            best = max(best, val);
+            alpha = max(alpha, best);
+            if (beta <= alpha) break;
+        }
+        return best;
+    } else {
+        int best = 10000;
+        for (auto& m : moves) {
+            b.update_board(m);
+            int val = minimax(b, depth + 1, alpha, beta, true);
+            b.undo_move(m);
+            best = min(best, val);
+            beta = min(beta, best);
+            if (beta <= alpha) break;
+        }
+        return best;
+    }
+}
+
+optional<bgf::Move<char>> PyramidAIPlayer::choose_move() {
+    const PyramidBoard* realBoard = dynamic_cast<const PyramidBoard*>(this->get_board_ptr());
+    if (!realBoard) return nullopt;
+
+    vector<bgf::Move<char>> moves = realBoard->get_valid_moves(this->symbol);
+    if (moves.empty()) return nullopt;
+
+    sort(moves.begin(), moves.end(), [](const bgf::Move<char>& a, const bgf::Move<char>& c) {
+        return abs(a.get_y() - 2) < abs(c.get_y() - 2);
+    });
+
+    auto cloned = realBoard->clone();
+    PyramidBoard& temp = static_cast<PyramidBoard&>(*cloned);
+
+    int bestScore = -10000;
+    bgf::Move<char> bestMove = moves[0];
+
+    for (auto& m : moves) {
+        temp.update_board(m);
+        int score = minimax(temp, 1, bestScore, 10000, false);
+        temp.undo_move(m);
+        if (score > bestScore) {
+            bestScore = score;
+            bestMove = m;
+        }
+    }
+    return bestMove;
 }
 
 void play_pyramid_xo() {

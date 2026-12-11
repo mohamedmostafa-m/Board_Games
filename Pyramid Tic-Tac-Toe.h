@@ -36,4 +36,14 @@ public:
     optional<bgf::Move<char>> get_human_move(const bgf::Player<char>& player) override;
 };
 
+class PyramidAIPlayer : public bgf::Player<char> {
+private:
+    int minimax(PyramidBoard& b, int depth, int alpha, int beta, bool isMax) const;
+
+public:
+    PyramidAIPlayer(string name, char symbol);
+    optional<bgf::Move<char>> choose_move() override;
+};
+
+
 void play_pyramid_xo();
