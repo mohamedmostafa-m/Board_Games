@@ -8,6 +8,8 @@
 #include "Word Tic-Tac-Toe.h"
 #include "4x4 Tic-Tac-Toe.h"
 #include "Pyramid Tic-Tac-Toe.h"
+#include "SUS.h"
+#include "Four-in-a-row.h"
 #include <iostream>
 #include <limits>
 using namespace std;
@@ -17,8 +19,8 @@ int main() {
         cout << "\n===========================\n"
              << "   FCAI Board Games Menu\n"
              << "===========================\n"
-             << "1. SUS (Coming soon)\n"
-             << "2. Four-in-a-row (Coming soon)\n"
+             << "1. SUS\n"
+             << "2. Four-in-a-row\n"
              << "3. 5x5 Tic-Tac-Toe\n"
              << "4. Word Tic-Tac-Toe (3x3)\n"
              << "5. Misere Tic-Tac-Toe (3x3)\n"
@@ -42,8 +44,10 @@ int main() {
 
         switch (choice) {
         case 1:
+            run_sus_game();
+            break;
         case 2:
-            cout << "This game is not added yet.\n";
+            run_four_in_a_row_game();
             break;
         case 3:
             run_5x5_game();
