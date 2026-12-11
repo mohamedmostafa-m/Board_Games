@@ -3,8 +3,6 @@
 #include <iostream>
 #include <limits>
 
-// ==================== MisereBoard ====================
-
 MisereBoard::MisereBoard()
     : bgf::Board<char>(3, 3, BLANK) {
 }
@@ -71,8 +69,6 @@ std::vector<bgf::Move<char>> MisereBoard::get_valid_moves(char symbol) const {
     }
     return moves;
 }
-
-// ==================== MisereAIPlayer ====================
 
 MisereAIPlayer::MisereAIPlayer(std::string name, char symbol)
     : bgf::Player<char>(std::move(name), symbol, bgf::PlayerType::AI) {
@@ -144,8 +140,6 @@ std::optional<bgf::Move<char>> MisereAIPlayer::choose_move() {
     return best_move;
 }
 
-// ==================== MisereConsoleUI ====================
-
 MisereConsoleUI::MisereConsoleUI()
     : bgf::ConsoleUI<char>(3) {
 }
@@ -185,8 +179,6 @@ std::optional<bgf::Move<char>> MisereConsoleUI::get_human_move(const bgf::Player
 
     return bgf::Move<char>(x, y, player.get_symbol());
 }
-
-// ==================== Game Runner ====================
 
 void play_misere() {
     auto ui = std::make_shared<MisereConsoleUI>();
