@@ -33,4 +33,16 @@ public:
     optional<bgf::Move<char>> get_human_move(const bgf::Player<char>& player) override;
 };
 
+class FourByFourAIPlayer : public bgf::Player<char> {
+private:
+    int maxDepth;
+    int evaluate(const FourByFourBoard& b) const;
+    int minimax(FourByFourBoard& b, int depth, int alpha, int beta, bool isMax) const;
+
+public:
+    FourByFourAIPlayer(string name, char symbol, int depth = 5);
+    optional<bgf::Move<char>> choose_move() override;
+};
+
+
 void play_four_by_four();
