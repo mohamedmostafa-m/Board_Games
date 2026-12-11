@@ -3,7 +3,9 @@
 #include <vector>
 #include <memory>
 #include <array>
+#include <algorithm>
 #include <cctype>
+#include <cstring>
 
 #include "BoardGame_Framework.h"
 #include "SUS.h"
@@ -21,20 +23,25 @@
 using namespace std;
 using namespace bgf;
 
-// أبعاد النافذة
-const int WIN_W = 980;
-const int WIN_H = 660;
+const int BASE_W = 980;
+const int BASE_H = 660;
+int winW = BASE_W;
+int winH = BASE_H;
 
-// إحداثيات منطقة اللعب والقائمة الجانبية
-const int BOARD_AREA_X = 25;
-const int BOARD_AREA_Y = 25;
-const int BOARD_AREA_W = 590;
-const int BOARD_AREA_H = 600;
+bool isFullscreen = false;
+WINDOWPLACEMENT wpPrev = { sizeof(wpPrev) };
 
-const int SIDE_X = 635;
-const int SIDE_W = 315;
+inline int sx(int x) { return (x * winW) / BASE_W; }
+inline int sy(int y) { return (y * winH) / BASE_H; }
+inline int smin(int v) { return min(sx(v), sy(v)); }
+inline int sf(int fontSize) {
+    double scale = min((double)winW / BASE_W, (double)winH / BASE_H);
+    return max(11, (int)(fontSize * scale));
+}
+inline RECT srect(int l, int t, int r, int b) {
+    return { sx(l), sy(t), sx(r), sy(b) };
+}
 
-// ألوان التصميم
 const COLORREF COL_BG        = RGB(24, 30, 42);
 const COLORREF COL_PANEL     = RGB(35, 43, 60);
 const COLORREF COL_CARD      = RGB(44, 54, 75);
@@ -62,20 +69,17 @@ const vector<string> GAME_NAMES = {
     "11. Memory Tic-Tac-Toe"
 };
 
-// حالة التطبيق
 ScreenMode currentScreen = SCREEN_MENU;
-int selectedGame = 1; // الافتراضي Four-in-a-row ويمكن تغييره بالضغط على أي كارت
+int selectedGame = 1;
 PlayerType p1Type = PlayerType::HUMAN;
 PlayerType p2Type = PlayerType::AI;
 
-// محرك الألعاب
 shared_ptr<Board<char>> charBoard = nullptr;
 shared_ptr<GameEngine<char>> charEngine = nullptr;
 
 shared_ptr<Board<int>> intBoard = nullptr;
 shared_ptr<GameEngine<int>> intEngine = nullptr;
 
-// متغيرات مساعدة للألعاب الخاصة
 int winsP1 = 0, winsP2 = 0;
 char selectedCharInput = 'S';
 int selectedNumInput = 1;
@@ -84,15 +88,75 @@ int selFromR = -1, selFromC = -1;
 string statusText = "";
 vector<string> moveLog;
 
-// مستطيلات الأزرار في شاشة Launcher (Concept 3)
-RECT gameCardRects[11];
-RECT p1OptRects[3]; // 0: HUMAN, 1: RANDOM BOT, 2: SMART AI
-RECT p2OptRects[3]; // 0: HUMAN, 1: RANDOM BOT, 2: SMART AI
-RECT btnStartMatchRect = { 390, 565, 590, 610 };
+HWND hEditP1 = NULL, hEditP2 = NULL;
+HFONT hEditFont = NULL;
+HBRUSH hEditBrush = NULL;
+string p1CustomName = "Player 1";
+string p2CustomName = "Player 2";
 
-// أزرار شاشة اللعب
-RECT btnRestartRect = { SIDE_X + 18, 555, SIDE_X + 148, 598 };
-RECT btnMenuRect    = { SIDE_X + 165, 555, SIDE_X + 297, 598 };
+RECT gameCardRects[11];
+RECT p1OptRects[3];
+RECT p2OptRects[3];
+
+RECT getStartMatchRect() { return srect(390, 565, 590, 610); }
+RECT getRestartRect()    { return srect(635 + 18, 555, 635 + 148, 598); }
+RECT getMenuRect()       { return srect(635 + 165, 555, 635 + 297, 598); }
+
+void updateEditBoxes() {
+    if (!hEditP1 || !hEditP2) return;
+    if (currentScreen != SCREEN_MENU) {
+        ShowWindow(hEditP1, SW_HIDE);
+        ShowWindow(hEditP2, SW_HIDE);
+        return;
+    }
+
+    int cols = 3, cardW = 290, gapX = 22;
+    int setupLeft = (BASE_W - (cols * cardW + (cols - 1) * gapX)) / 2;
+    int setupRight = setupLeft + 3 * cardW + 2 * gapX;
+    int p1Left = setupLeft + 20;
+    int p2Left = setupRight - 435;
+
+    RECT r1 = srect(p1Left + 130, 448 + 11, setupLeft + 420, 448 + 38);
+    RECT r2 = srect(p2Left + 130, 448 + 11, setupRight - 32, 448 + 38);
+
+    MoveWindow(hEditP1, r1.left, r1.top, r1.right - r1.left, r1.bottom - r1.top, TRUE);
+    MoveWindow(hEditP2, r2.left, r2.top, r2.right - r2.left, r2.bottom - r2.top, TRUE);
+
+    if (hEditFont) DeleteObject(hEditFont);
+    hEditFont = CreateFontA(sf(16), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                            DEFAULT_PITCH | FF_SWISS, "Segoe UI");
+    SendMessage(hEditP1, WM_SETFONT, (WPARAM)hEditFont, TRUE);
+    SendMessage(hEditP2, WM_SETFONT, (WPARAM)hEditFont, TRUE);
+
+    ShowWindow(hEditP1, SW_SHOW);
+    ShowWindow(hEditP2, SW_SHOW);
+}
+
+void toggleFullscreen(HWND hwnd) {
+    DWORD dwStyle = GetWindowLong(hwnd, GWL_STYLE);
+    if (!isFullscreen) {
+        MONITORINFO mi = { sizeof(mi) };
+        if (GetWindowPlacement(hwnd, &wpPrev) &&
+            GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi)) {
+            SetWindowLong(hwnd, GWL_STYLE, (dwStyle & ~WS_OVERLAPPEDWINDOW) | WS_CLIPCHILDREN);
+            SetWindowPos(hwnd, HWND_TOP,
+                         mi.rcMonitor.left, mi.rcMonitor.top,
+                         mi.rcMonitor.right - mi.rcMonitor.left,
+                         mi.rcMonitor.bottom - mi.rcMonitor.top,
+                         SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+            isFullscreen = true;
+        }
+    } else {
+        SetWindowLong(hwnd, GWL_STYLE, dwStyle | WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN);
+        SetWindowPlacement(hwnd, &wpPrev);
+        SetWindowPos(hwnd, NULL, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                     SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        isFullscreen = false;
+    }
+    updateEditBoxes();
+}
 
 string playerTypeLabel(PlayerType t) {
     if (t == PlayerType::HUMAN) return "Human";
@@ -118,7 +182,6 @@ int playerTypeToIndex(PlayerType t) {
     return 2;
 }
 
-// دوال الرسم المساعدة
 void drawRoundBox(HDC hdc, RECT r, int radius, COLORREF fill, COLORREF border, int borderW = 1) {
     HBRUSH brush = CreateSolidBrush(fill);
     HPEN pen = CreatePen(PS_SOLID, borderW, border);
@@ -170,7 +233,6 @@ bool isCurrentTurnAI() {
     return charEngine->get_current_player().get_type() != PlayerType::HUMAN;
 }
 
-// إنشاء اللاعب حسب النوع المختار
 shared_ptr<Player<char>> makeCharPlayer(int gameIdx, string name, char sym, PlayerType type) {
     if (type == PlayerType::HUMAN) {
         return make_shared<Player<char>>(name, sym, PlayerType::HUMAN);
@@ -192,13 +254,21 @@ shared_ptr<Player<char>> makeCharPlayer(int gameIdx, string name, char sym, Play
     }
 }
 
-// تهيئة اللعبة المختارة
 void startSelectedGame(HWND hwnd, bool resetWins = false) {
     KillTimer(hwnd, 1);
     if (resetWins) {
         winsP1 = 0;
         winsP2 = 0;
     }
+
+    char buf1[64] = {0}, buf2[64] = {0};
+    if (hEditP1) GetWindowTextA(hEditP1, buf1, 63);
+    if (hEditP2) GetWindowTextA(hEditP2, buf2, 63);
+    p1CustomName = (strlen(buf1) > 0) ? string(buf1) : "Player 1";
+    p2CustomName = (strlen(buf2) > 0) ? string(buf2) : "Player 2";
+
+    if (hEditP1) ShowWindow(hEditP1, SW_HIDE);
+    if (hEditP2) ShowWindow(hEditP2, SW_HIDE);
 
     charBoard = nullptr;
     charEngine = nullptr;
@@ -208,8 +278,8 @@ void startSelectedGame(HWND hwnd, bool resetWins = false) {
     selFromC = -1;
     moveLog.clear();
 
-    string n1 = (p1Type == PlayerType::HUMAN) ? "Player 1" : (p1Type == PlayerType::RANDOM ? "Bot 1" : "Smart AI 1");
-    string n2 = (p2Type == PlayerType::HUMAN) ? "Player 2" : (p2Type == PlayerType::RANDOM ? "Bot 2" : "Smart AI 2");
+    string n1 = p1CustomName;
+    string n2 = p2CustomName;
 
     if (isNumericalGame()) {
         auto b = make_shared<NumericalBoard>();
@@ -264,7 +334,6 @@ void startSelectedGame(HWND hwnd, bool resetWins = false) {
     InvalidateRect(hwnd, NULL, FALSE);
 }
 
-// فحص انتهاء اللعبة وتحديث النتيجة
 void checkEndState(HWND hwnd) {
     if (isNumericalGame()) {
         GameStatus st = intEngine->get_status();
@@ -296,18 +365,9 @@ void checkEndState(HWND hwnd) {
     }
 }
 
-// رسم الشاشة الرئيسية (Concept 3: Integrated Top Selection + Bottom Controller)
-void drawMainMenu(HDC hdc) {
-    // شريط العنوان العلوي
-    RECT headerBar = { 0, 0, WIN_W, 56 };
-    HBRUSH hBrush = CreateSolidBrush(RGB(30, 37, 52));
-    FillRect(hdc, &headerBar, hBrush);
-    DeleteObject(hBrush);
-    drawTextCenter(hdc, "CS213 BOARD GAME SUITE - GAME LAUNCHER", headerBar, COL_TEXT, 22, true);
-
-    // 1. الجزء العلوي: شبكة كروت الألعاب الـ 11
+void updateMenuRects() {
     int cols = 3, cardW = 290, cardH = 68, gapX = 22, gapY = 14;
-    int startX = (WIN_W - (cols * cardW + (cols - 1) * gapX)) / 2;
+    int startX = (BASE_W - (cols * cardW + (cols - 1) * gapX)) / 2;
     int startY = 74;
 
     for (int i = 0; i < 11; i++) {
@@ -315,101 +375,129 @@ void drawMainMenu(HDC hdc) {
         int c = i % cols;
         int x = startX + c * (cardW + gapX);
         int y = startY + r * (cardH + gapY);
-        gameCardRects[i] = { x, y, x + cardW, y + cardH };
+        gameCardRects[i] = srect(x, y, x + cardW, y + cardH);
+    }
 
+    int setupLeft = startX;
+    int setupRight = startX + 3 * cardW + 2 * gapX;
+
+    int p1Left = setupLeft + 20;
+    for (int k = 0; k < 3; k++) {
+        int bx = p1Left + 14 + k * 131;
+        p1OptRects[k] = srect(bx, 448 + 48, bx + 123, 550 - 12);
+    }
+
+    int p2Left = setupRight - 435;
+    for (int k = 0; k < 3; k++) {
+        int bx = p2Left + 14 + k * 131;
+        p2OptRects[k] = srect(bx, 448 + 48, bx + 123, 550 - 12);
+    }
+}
+
+void drawMainMenu(HDC hdc) {
+    updateMenuRects();
+
+    RECT headerBar = { 0, 0, winW, sy(56) };
+    HBRUSH hBrush = CreateSolidBrush(RGB(30, 37, 52));
+    FillRect(hdc, &headerBar, hBrush);
+    DeleteObject(hBrush);
+    drawTextCenter(hdc, "CS213 BOARD GAME SUITE - GAME LAUNCHER", headerBar, COL_TEXT, sf(21), true);
+
+    for (int i = 0; i < 11; i++) {
         bool isSel = (i == selectedGame);
         COLORREF fill = isSel ? RGB(42, 56, 82) : COL_PANEL;
         COLORREF border = isSel ? COL_BLUE_GLOW : RGB(62, 74, 98);
-        drawRoundBox(hdc, gameCardRects[i], 12, fill, border, isSel ? 3 : 1);
-        drawTextCenter(hdc, GAME_NAMES[i], gameCardRects[i], isSel ? COL_TEXT : RGB(210, 220, 235), 18, true);
+        drawRoundBox(hdc, gameCardRects[i], smin(12), fill, border, isSel ? 3 : 1);
+        drawTextCenter(hdc, GAME_NAMES[i], gameCardRects[i], isSel ? COL_TEXT : RGB(210, 220, 235), sf(18), true);
     }
 
-    // 2. الجزء السفلي: لوحة إعدادات المباراة واختيار نوع اللاعبين
-    RECT setupPanel = { startX, 405, startX + 3 * cardW + 2 * gapX, 642 };
-    drawRoundBox(hdc, setupPanel, 14, RGB(30, 37, 52), RGB(55, 66, 90), 1);
+    int cols = 3, cardW = 290, gapX = 22;
+    int setupLeft = (BASE_W - (cols * cardW + (cols - 1) * gapX)) / 2;
+    int setupRight = setupLeft + 3 * cardW + 2 * gapX;
 
-    drawTextCenter(hdc, "MATCH CONFIGURATION & PLAYER TYPE SETUP",
-                   { setupPanel.left, 412, setupPanel.right, 442 }, COL_MUTED, 15, true);
+    RECT setupPanel = srect(setupLeft, 405, setupRight, 642);
+    drawRoundBox(hdc, setupPanel, smin(14), RGB(30, 37, 52), RGB(55, 66, 90), 1);
+
+    drawTextCenter(hdc, "MATCH CONFIGURATION & PLAYER SETUP",
+                   srect(setupLeft, 412, setupRight, 442), COL_MUTED, sf(15), true);
 
     const char* optLabels[3] = { "HUMAN", "RANDOM BOT", "SMART AI" };
 
-    // كارت اللاعب الأول (شمال)
-    RECT p1Box = { setupPanel.left + 20, 448, setupPanel.left + 435, 550 };
-    drawRoundBox(hdc, p1Box, 12, COL_PANEL, RGB(65, 78, 105), 1);
+    int p1Left = setupLeft + 20;
+    RECT p1Box = srect(p1Left, 448, setupLeft + 435, 550);
+    drawRoundBox(hdc, p1Box, smin(12), COL_PANEL, RGB(65, 78, 105), 1);
 
+    int dotD = smin(22);
     HBRUSH rBrush = CreateSolidBrush(COL_RED);
     SelectObject(hdc, rBrush);
-    Ellipse(hdc, p1Box.left + 16, p1Box.top + 14, p1Box.left + 38, p1Box.top + 36);
+    Ellipse(hdc, sx(p1Left + 16), sy(448 + 14), sx(p1Left + 16) + dotD, sy(448 + 14) + dotD);
     DeleteObject(rBrush);
-    drawTextCenter(hdc, "PLAYER 1 (First Move)", { p1Box.left + 44, p1Box.top + 10, p1Box.right - 10, p1Box.top + 40 }, COL_TEXT, 16, true);
+    drawTextCenter(hdc, "P1 Name:", srect(p1Left + 40, 448 + 10, p1Left + 125, 448 + 40), COL_TEXT, sf(15), true);
 
     int p1SelIdx = playerTypeToIndex(p1Type);
     for (int k = 0; k < 3; k++) {
-        int bx = p1Box.left + 14 + k * 131;
-        p1OptRects[k] = { bx, p1Box.top + 48, bx + 123, p1Box.bottom - 12 };
         bool active = (p1SelIdx == k);
-        drawRoundBox(hdc, p1OptRects[k], 8, active ? COL_RED : COL_CARD, active ? COL_TEXT : RGB(70, 82, 105), active ? 2 : 1);
-        drawTextCenter(hdc, optLabels[k], p1OptRects[k], active ? RGB(255, 255, 255) : COL_MUTED, 14, true);
+        drawRoundBox(hdc, p1OptRects[k], smin(8), active ? COL_RED : COL_CARD, active ? COL_TEXT : RGB(70, 82, 105), active ? 2 : 1);
+        drawTextCenter(hdc, optLabels[k], p1OptRects[k], active ? RGB(255, 255, 255) : COL_MUTED, sf(14), true);
     }
 
-    // كارت اللاعب الثاني (يمين)
-    RECT p2Box = { setupPanel.right - 435, 448, setupPanel.right - 20, 550 };
-    drawRoundBox(hdc, p2Box, 12, COL_PANEL, RGB(65, 78, 105), 1);
+    int p2Left = setupRight - 435;
+    RECT p2Box = srect(p2Left, 448, setupRight - 20, 550);
+    drawRoundBox(hdc, p2Box, smin(12), COL_PANEL, RGB(65, 78, 105), 1);
 
     HBRUSH yBrush = CreateSolidBrush(COL_YELLOW);
     SelectObject(hdc, yBrush);
-    Ellipse(hdc, p2Box.left + 16, p2Box.top + 14, p2Box.left + 38, p2Box.top + 36);
+    Ellipse(hdc, sx(p2Left + 16), sy(448 + 14), sx(p2Left + 16) + dotD, sy(448 + 14) + dotD);
     DeleteObject(yBrush);
-    drawTextCenter(hdc, "PLAYER 2 (Second Move)", { p2Box.left + 44, p2Box.top + 10, p2Box.right - 10, p2Box.top + 40 }, COL_TEXT, 16, true);
+    drawTextCenter(hdc, "P2 Name:", srect(p2Left + 40, 448 + 10, p2Left + 125, 448 + 40), COL_TEXT, sf(15), true);
 
     int p2SelIdx = playerTypeToIndex(p2Type);
     for (int k = 0; k < 3; k++) {
-        int bx = p2Box.left + 14 + k * 131;
-        p2OptRects[k] = { bx, p2Box.top + 48, bx + 123, p2Box.bottom - 12 };
         bool active = (p2SelIdx == k);
-        drawRoundBox(hdc, p2OptRects[k], 8, active ? COL_YELLOW : COL_CARD, active ? COL_TEXT : RGB(70, 82, 105), active ? 2 : 1);
-        drawTextCenter(hdc, optLabels[k], p2OptRects[k], active ? RGB(25, 30, 40) : COL_MUTED, 14, true);
+        drawRoundBox(hdc, p2OptRects[k], smin(8), active ? COL_YELLOW : COL_CARD, active ? COL_TEXT : RGB(70, 82, 105), active ? 2 : 1);
+        drawTextCenter(hdc, optLabels[k], p2OptRects[k], active ? RGB(25, 30, 40) : COL_MUTED, sf(14), true);
     }
 
-    // زرار START MATCH في المنتصف + سطر الملخص تحته
-    drawRoundBox(hdc, btnStartMatchRect, 10, COL_BLUE_GLOW, RGB(140, 210, 255), 2);
-    drawTextCenter(hdc, "START MATCH", btnStartMatchRect, RGB(18, 24, 34), 18, true);
+    RECT btnStart = getStartMatchRect();
+    drawRoundBox(hdc, btnStart, smin(10), COL_BLUE_GLOW, RGB(140, 210, 255), 2);
+    drawTextCenter(hdc, "START MATCH", btnStart, RGB(18, 24, 34), sf(18), true);
 
     string cleanGame = GAME_NAMES[selectedGame].substr(GAME_NAMES[selectedGame].find(' ') + 1);
     string summary = "Selected: " + cleanGame + "   |   " + playerTypeLabel(p1Type) + "  vs  " + playerTypeLabel(p2Type);
-    drawTextCenter(hdc, summary, { setupPanel.left, 612, setupPanel.right, 638 }, COL_MUTED, 14, false);
+    drawTextCenter(hdc, summary, srect(setupLeft, 612, setupRight, 638), COL_MUTED, sf(14), false);
 }
 
-// حساب مقاسات الخلايا للبورد الحالية
 void getGridMetrics(int rows, int cols, int& cellSize, int& gap, int& startX, int& startY, int& dockH) {
     bool hasDock = (selectedGame == 0 || selectedGame == 3 || selectedGame == 6 || selectedGame == 8);
-    dockH = hasDock ? 85 : 0;
+    dockH = hasDock ? sy(85) : 0;
 
-    int availW = BOARD_AREA_W - 40;
-    int availH = BOARD_AREA_H - 40 - dockH;
+    int areaX = sx(25), areaY = sy(25);
+    int areaW = sx(590), areaH = sy(600);
 
-    gap = (cols >= 6) ? 8 : 12;
+    int availW = areaW - sx(40);
+    int availH = areaH - sy(40) - dockH;
+
+    gap = smin((cols >= 6) ? 8 : 12);
     int cw = (availW - (cols - 1) * gap) / cols;
     int ch = (availH - (rows - 1) * gap) / rows;
     cellSize = min(cw, ch);
-    if (cellSize > 115) cellSize = 115;
 
     int totalW = cols * cellSize + (cols - 1) * gap;
     int totalH = rows * cellSize + (rows - 1) * gap;
-    startX = BOARD_AREA_X + (BOARD_AREA_W - totalW) / 2;
-    startY = BOARD_AREA_Y + (BOARD_AREA_H - dockH - totalH) / 2;
+    startX = areaX + (areaW - totalW) / 2;
+    startY = areaY + (areaH - dockH - totalH) / 2;
 }
 
-// رسم البورد الديناميكية لكل الألعاب
 void drawGameBoard(HDC hdc) {
-    RECT bg = { BOARD_AREA_X, BOARD_AREA_Y, BOARD_AREA_X + BOARD_AREA_W, BOARD_AREA_Y + BOARD_AREA_H };
-    drawRoundBox(hdc, bg, 16, COL_PANEL, RGB(48, 58, 80), 2);
+    RECT bg = srect(25, 25, 25 + 590, 25 + 600);
+    drawRoundBox(hdc, bg, smin(16), COL_PANEL, RGB(48, 58, 80), 2);
 
     int rows = isNumericalGame() ? intBoard->get_rows() : charBoard->get_rows();
     int cols = isNumericalGame() ? intBoard->get_columns() : charBoard->get_columns();
 
     int cellSize, gap, startX, startY, dockH;
     getGridMetrics(rows, cols, cellSize, gap, startX, startY, dockH);
+    int rad = smin(14);
 
     if (isNumericalGame()) {
         auto mat = intBoard->get_display_matrix();
@@ -419,10 +507,10 @@ void drawGameBoard(HDC hdc) {
                               startX + c * (cellSize + gap) + cellSize, startY + r * (cellSize + gap) + cellSize };
                 int val = mat[r][c];
                 if (val == 0) {
-                    drawRoundBox(hdc, cell, 14, COL_EMPTY, RGB(70, 82, 105), 1);
+                    drawRoundBox(hdc, cell, rad, COL_EMPTY, RGB(70, 82, 105), 1);
                 } else {
                     bool isOdd = (val % 2 == 1);
-                    drawRoundBox(hdc, cell, 14, isOdd ? COL_RED : COL_YELLOW, COL_TEXT, 2);
+                    drawRoundBox(hdc, cell, rad, isOdd ? COL_RED : COL_YELLOW, COL_TEXT, 2);
                     drawTextCenter(hdc, to_string(val), cell, isOdd ? RGB(255, 255, 255) : RGB(30, 35, 45), cellSize / 2, true);
                 }
             }
@@ -441,109 +529,110 @@ void drawGameBoard(HDC hdc) {
                               startX + c * (cellSize + gap) + cellSize, startY + r * (cellSize + gap) + cellSize };
 
                 if (selectedGame == 1 && r == 0) {
-                    RECT guide = { cell.left + 8, cell.top - 12, cell.right - 8, cell.top - 5 };
-                    drawRoundBox(hdc, guide, 4, RGB(85, 100, 128), RGB(85, 100, 128));
+                    RECT guide = { cell.left + sx(8), cell.top - sy(12), cell.right - sx(8), cell.top - sy(5) };
+                    drawRoundBox(hdc, guide, smin(4), RGB(85, 100, 128), RGB(85, 100, 128));
                 }
 
                 char val = mat[r][c];
                 bool isSelected4x4 = (selectedGame == 6 && r == selFromR && c == selFromC);
 
                 if (val == 'X' || val == 'S') {
-                    drawRoundBox(hdc, cell, 14, COL_RED, isSelected4x4 ? COL_BLUE_GLOW : RGB(245, 100, 100), isSelected4x4 ? 4 : 2);
+                    drawRoundBox(hdc, cell, rad, COL_RED, isSelected4x4 ? COL_BLUE_GLOW : RGB(245, 100, 100), isSelected4x4 ? 4 : 2);
                     drawTextCenter(hdc, string(1, val), cell, RGB(255, 255, 255), cellSize / 2, true);
                 } else if (val == 'O' || val == 'U') {
-                    drawRoundBox(hdc, cell, 14, COL_YELLOW, isSelected4x4 ? COL_BLUE_GLOW : RGB(255, 215, 90), isSelected4x4 ? 4 : 2);
+                    drawRoundBox(hdc, cell, rad, COL_YELLOW, isSelected4x4 ? COL_BLUE_GLOW : RGB(255, 215, 90), isSelected4x4 ? 4 : 2);
                     drawTextCenter(hdc, string(1, val), cell, RGB(30, 35, 45), cellSize / 2, true);
                 } else if (val == '?') {
-                    drawRoundBox(hdc, cell, 14, RGB(80, 95, 130), COL_BLUE_GLOW, 2);
+                    drawRoundBox(hdc, cell, rad, RGB(80, 95, 130), COL_BLUE_GLOW, 2);
                     drawTextCenter(hdc, "?", cell, COL_TEXT, cellSize / 2, true);
                 } else if (val != ' ' && val != '#') {
-                    drawRoundBox(hdc, cell, 14, COL_BLUE_GLOW, COL_TEXT, 2);
+                    drawRoundBox(hdc, cell, rad, COL_BLUE_GLOW, COL_TEXT, 2);
                     drawTextCenter(hdc, string(1, val), cell, RGB(255, 255, 255), cellSize / 2, true);
                 } else {
-                    drawRoundBox(hdc, cell, 14, COL_EMPTY, RGB(70, 82, 105), 1);
+                    drawRoundBox(hdc, cell, rad, COL_EMPTY, RGB(70, 82, 105), 1);
                 }
             }
         }
     }
 
-    // شريط الإدخال السفلي للألعاب الخاصة
-    int dockY = BOARD_AREA_Y + BOARD_AREA_H - 78;
+    int dockBaseY = 25 + 600 - 78;
     if (selectedGame == 0) {
-        RECT bS = { BOARD_AREA_X + 185, dockY, BOARD_AREA_X + 285, dockY + 55 };
-        RECT bU = { BOARD_AREA_X + 305, dockY, BOARD_AREA_X + 405, dockY + 55 };
-        drawRoundBox(hdc, bS, 10, selectedCharInput == 'S' ? COL_RED : COL_CARD, COL_TEXT, selectedCharInput == 'S' ? 2 : 1);
-        drawTextCenter(hdc, "Place S", bS, COL_TEXT, 18);
-        drawRoundBox(hdc, bU, 10, selectedCharInput == 'U' ? COL_YELLOW : COL_CARD, COL_TEXT, selectedCharInput == 'U' ? 2 : 1);
-        drawTextCenter(hdc, "Place U", bU, selectedCharInput == 'U' ? RGB(30, 35, 45) : COL_TEXT, 18);
+        RECT bS = srect(25 + 185, dockBaseY, 25 + 285, dockBaseY + 55);
+        RECT bU = srect(25 + 305, dockBaseY, 25 + 405, dockBaseY + 55);
+        drawRoundBox(hdc, bS, smin(10), selectedCharInput == 'S' ? COL_RED : COL_CARD, COL_TEXT, selectedCharInput == 'S' ? 2 : 1);
+        drawTextCenter(hdc, "Place S", bS, COL_TEXT, sf(18));
+        drawRoundBox(hdc, bU, smin(10), selectedCharInput == 'U' ? COL_YELLOW : COL_CARD, COL_TEXT, selectedCharInput == 'U' ? 2 : 1);
+        drawTextCenter(hdc, "Place U", bU, selectedCharInput == 'U' ? RGB(30, 35, 45) : COL_TEXT, sf(18));
     } else if (selectedGame == 3) {
         for (int i = 0; i < 26; i++) {
             int rowIdx = i / 13;
             int colIdx = i % 13;
-            int bx = BOARD_AREA_X + 22 + colIdx * 42;
-            int by = dockY - 5 + rowIdx * 36;
-            RECT br = { bx, by, bx + 38, by + 32 };
+            int bx = 25 + 22 + colIdx * 42;
+            int by = dockBaseY - 5 + rowIdx * 36;
+            RECT br = srect(bx, by, bx + 38, by + 32);
             char ch = 'A' + i;
-            drawRoundBox(hdc, br, 6, (selectedCharInput == ch) ? COL_BLUE_GLOW : COL_CARD, RGB(75, 90, 115), 1);
-            drawTextCenter(hdc, string(1, ch), br, COL_TEXT, 15);
+            drawRoundBox(hdc, br, smin(6), (selectedCharInput == ch) ? COL_BLUE_GLOW : COL_CARD, RGB(75, 90, 115), 1);
+            drawTextCenter(hdc, string(1, ch), br, COL_TEXT, sf(15));
         }
     } else if (selectedGame == 8) {
         for (int num = 1; num <= 9; num++) {
-            int bx = BOARD_AREA_X + 38 + (num - 1) * 58;
-            RECT br = { bx, dockY + 5, bx + 50, dockY + 50 };
+            int bx = 25 + 38 + (num - 1) * 58;
+            RECT br = srect(bx, dockBaseY + 5, bx + 50, dockBaseY + 50);
             bool isOddTurn = isGameInProgress() && (intEngine->get_current_player().get_symbol() % 2 == 1);
             bool validParity = (num % 2 == (isOddTurn ? 1 : 0));
             COLORREF fill = !validParity ? RGB(30, 36, 48) : (selectedNumInput == num ? COL_GREEN : COL_CARD);
-            drawRoundBox(hdc, br, 8, fill, validParity ? COL_TEXT : RGB(55, 65, 85), selectedNumInput == num ? 2 : 1);
-            drawTextCenter(hdc, to_string(num), br, validParity ? COL_TEXT : COL_MUTED, 18);
+            drawRoundBox(hdc, br, smin(8), fill, validParity ? COL_TEXT : RGB(55, 65, 85), selectedNumInput == num ? 2 : 1);
+            drawTextCenter(hdc, to_string(num), br, validParity ? COL_TEXT : COL_MUTED, sf(18));
         }
     } else if (selectedGame == 6) {
-        RECT tipR = { BOARD_AREA_X + 20, dockY + 5, BOARD_AREA_X + BOARD_AREA_W - 20, dockY + 50 };
-        drawRoundBox(hdc, tipR, 10, COL_CARD, RGB(65, 78, 105), 1);
+        RECT tipR = srect(25 + 20, dockBaseY + 5, 25 + 590 - 20, dockBaseY + 50);
+        drawRoundBox(hdc, tipR, smin(10), COL_CARD, RGB(65, 78, 105), 1);
         string msg = (selFromR == -1) ? "Step 1: Click one of your pieces" : "Step 2: Click an adjacent empty cell";
-        drawTextCenter(hdc, msg, tipR, COL_BLUE_GLOW, 16);
+        drawTextCenter(hdc, msg, tipR, COL_BLUE_GLOW, sf(16));
     }
 }
 
-// رسم القائمة الجانبية
 void drawSidebar(HDC hdc) {
-    RECT panel = { SIDE_X, BOARD_AREA_Y, SIDE_X + SIDE_W, BOARD_AREA_Y + BOARD_AREA_H };
-    drawRoundBox(hdc, panel, 16, COL_PANEL, RGB(48, 58, 80), 2);
+    RECT panel = srect(635, 25, 635 + 315, 25 + 600);
+    drawRoundBox(hdc, panel, smin(16), COL_PANEL, RGB(48, 58, 80), 2);
 
     string cleanTitle = GAME_NAMES[selectedGame].substr(GAME_NAMES[selectedGame].find(' ') + 1);
-    drawTextCenter(hdc, cleanTitle, { SIDE_X + 10, 35, SIDE_X + SIDE_W - 10, 70 }, COL_TEXT, 20, true);
+    drawTextCenter(hdc, cleanTitle, srect(635 + 10, 35, 635 + 315 - 10, 70), COL_TEXT, sf(20), true);
 
+    int avatarD = smin(50);
+    RECT p1Cir = { sx(635 + 58), sy(82), sx(635 + 58) + avatarD, sy(82) + avatarD };
     HBRUSH bBlue = CreateSolidBrush(RGB(55, 130, 195));
     SelectObject(hdc, bBlue);
-    Ellipse(hdc, SIDE_X + 58, 82, SIDE_X + 108, 132);
+    Ellipse(hdc, p1Cir.left, p1Cir.top, p1Cir.right, p1Cir.bottom);
     DeleteObject(bBlue);
-    drawTextCenter(hdc, playerShortTag(p1Type, 1), { SIDE_X + 58, 82, SIDE_X + 108, 132 }, COL_TEXT, 16);
+    drawTextCenter(hdc, playerShortTag(p1Type, 1), p1Cir, COL_TEXT, sf(16));
 
-    drawTextCenter(hdc, "VS", { SIDE_X + 132, 92, SIDE_X + 182, 122 }, COL_MUTED, 15);
+    drawTextCenter(hdc, "VS", srect(635 + 132, 92, 635 + 182, 122), COL_MUTED, sf(15));
 
+    RECT p2Cir = { sx(635 + 205), sy(82), sx(635 + 205) + avatarD, sy(82) + avatarD };
     HBRUSH bYel = CreateSolidBrush(COL_YELLOW);
     SelectObject(hdc, bYel);
-    Ellipse(hdc, SIDE_X + 205, 82, SIDE_X + 255, 132);
+    Ellipse(hdc, p2Cir.left, p2Cir.top, p2Cir.right, p2Cir.bottom);
     DeleteObject(bYel);
-    drawTextCenter(hdc, playerShortTag(p2Type, 2), { SIDE_X + 205, 82, SIDE_X + 255, 132 }, RGB(30, 35, 45), 16);
+    drawTextCenter(hdc, playerShortTag(p2Type, 2), p2Cir, RGB(30, 35, 45), sf(16));
 
-    drawTextCenter(hdc, playerTypeLabel(p1Type), { SIDE_X + 30, 136, SIDE_X + 136, 158 }, COL_MUTED, 14, false);
-    drawTextCenter(hdc, playerTypeLabel(p2Type), { SIDE_X + 178, 136, SIDE_X + 284, 158 }, COL_MUTED, 14, false);
+    drawTextCenter(hdc, p1CustomName, srect(635 + 20, 136, 635 + 146, 158), COL_MUTED, sf(14), false);
+    drawTextCenter(hdc, p2CustomName, srect(635 + 168, 136, 635 + 294, 158), COL_MUTED, sf(14), false);
 
-    RECT turnBox = { SIDE_X + 18, 172, SIDE_X + SIDE_W - 18, 232 };
+    RECT turnBox = srect(635 + 18, 172, 635 + 315 - 18, 232);
     bool active = isGameInProgress();
-    drawRoundBox(hdc, turnBox, 12, RGB(28, 36, 52), active ? COL_BLUE_GLOW : COL_YELLOW, 2);
-    drawTextCenter(hdc, "Active Turn:", { turnBox.left, turnBox.top + 6, turnBox.right, turnBox.top + 26 }, COL_MUTED, 13, false);
+    drawRoundBox(hdc, turnBox, smin(12), RGB(28, 36, 52), active ? COL_BLUE_GLOW : COL_YELLOW, 2);
+    drawTextCenter(hdc, "Active Turn:", { turnBox.left, turnBox.top + sy(6), turnBox.right, turnBox.top + sy(26) }, COL_MUTED, sf(13), false);
 
     string turnName = "Match Finished";
     if (active) {
         turnName = isNumericalGame() ? intEngine->get_current_player().get_name()
                                      : charEngine->get_current_player().get_name();
     }
-    drawTextCenter(hdc, turnName, { turnBox.left, turnBox.top + 26, turnBox.right, turnBox.bottom - 4 }, COL_TEXT, 19, true);
+    drawTextCenter(hdc, turnName, { turnBox.left, turnBox.top + sy(26), turnBox.right, turnBox.bottom - sy(4) }, COL_TEXT, sf(19), true);
 
-    RECT scoreBox = { SIDE_X + 18, 245, SIDE_X + SIDE_W - 18, 315 };
-    drawRoundBox(hdc, scoreBox, 12, RGB(28, 36, 52), RGB(55, 66, 90), 1);
+    RECT scoreBox = srect(635 + 18, 245, 635 + 315 - 18, 315);
+    drawRoundBox(hdc, scoreBox, smin(12), RGB(28, 36, 52), RGB(55, 66, 90), 1);
 
     int leftScore = winsP1, rightScore = winsP2;
     string scoreHeader = "MATCH WINS (P1 - P2)";
@@ -559,50 +648,53 @@ void drawSidebar(HDC hdc) {
         scoreHeader = "3-IN-A-ROW (X - O)";
     }
 
-    drawTextCenter(hdc, scoreHeader, { scoreBox.left, scoreBox.top + 5, scoreBox.right, scoreBox.top + 25 }, COL_MUTED, 12, false);
+    drawTextCenter(hdc, scoreHeader, { scoreBox.left, scoreBox.top + sy(5), scoreBox.right, scoreBox.top + sy(25) }, COL_MUTED, sf(12), false);
     string scoreStr = "[ " + to_string(leftScore) + " ]  -  [ " + to_string(rightScore) + " ]";
-    drawTextCenter(hdc, scoreStr, { scoreBox.left, scoreBox.top + 25, scoreBox.right, scoreBox.bottom - 5 }, COL_TEXT, 25, true);
+    drawTextCenter(hdc, scoreStr, { scoreBox.left, scoreBox.top + sy(25), scoreBox.right, scoreBox.bottom - sy(5) }, COL_TEXT, sf(25), true);
 
-    drawTextCenter(hdc, statusText, { SIDE_X + 12, 325, SIDE_X + SIDE_W - 12, 355 }, COL_BLUE_GLOW, 14, false);
+    drawTextCenter(hdc, statusText, srect(635 + 12, 325, 635 + 315 - 12, 355), COL_BLUE_GLOW, sf(14), false);
 
-    RECT logBox = { SIDE_X + 18, 365, SIDE_X + SIDE_W - 18, 535 };
-    drawRoundBox(hdc, logBox, 10, RGB(24, 30, 42), RGB(50, 60, 82), 1);
+    RECT logBox = srect(635 + 18, 365, 635 + 315 - 18, 535);
+    drawRoundBox(hdc, logBox, smin(10), RGB(24, 30, 42), RGB(50, 60, 82), 1);
 
-    HFONT logFont = CreateFontA(14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+    HFONT logFont = CreateFontA(sf(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                 OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                 DEFAULT_PITCH | FF_SWISS, "Consolas");
     SelectObject(hdc, logFont);
     SetTextColor(hdc, COL_MUTED);
     for (size_t i = 0; i < moveLog.size(); i++) {
-        RECT lineR = { logBox.left + 12, logBox.top + 10 + (int)i * 29, logBox.right - 10, logBox.top + 38 + (int)i * 29 };
+        RECT lineR = { logBox.left + sx(12), logBox.top + sy(10 + (int)i * 29),
+                       logBox.right - sx(10), logBox.top + sy(38 + (int)i * 29) };
         DrawTextA(hdc, moveLog[i].c_str(), -1, &lineR, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
     DeleteObject(logFont);
 
-    drawRoundBox(hdc, btnRestartRect, 10, RGB(48, 58, 80), RGB(80, 95, 125), 1);
-    drawTextCenter(hdc, "Restart", btnRestartRect, COL_TEXT, 16, true);
+    RECT btnR = getRestartRect();
+    drawRoundBox(hdc, btnR, smin(10), RGB(48, 58, 80), RGB(80, 95, 125), 1);
+    drawTextCenter(hdc, "Restart", btnR, COL_TEXT, sf(16), true);
 
-    drawRoundBox(hdc, btnMenuRect, 10, RGB(48, 58, 80), RGB(80, 95, 125), 1);
-    drawTextCenter(hdc, "Main Menu", btnMenuRect, COL_TEXT, 16, true);
+    RECT btnM = getMenuRect();
+    drawRoundBox(hdc, btnM, smin(10), RGB(48, 58, 80), RGB(80, 95, 125), 1);
+    drawTextCenter(hdc, "Main Menu", btnM, COL_TEXT, sf(16), true);
 }
 
-// معالجة ضغطة اللاعب البشري على البورد
 void handleBoardClick(HWND hwnd, int mx, int my) {
     if (!isGameInProgress() || isCurrentTurnAI()) return;
 
-    int dockY = BOARD_AREA_Y + BOARD_AREA_H - 78;
+    int dockBaseY = 25 + 600 - 78;
+    POINT pt = { mx, my };
+
     if (selectedGame == 0) {
-        RECT bS = { BOARD_AREA_X + 185, dockY, BOARD_AREA_X + 285, dockY + 55 };
-        RECT bU = { BOARD_AREA_X + 305, dockY, BOARD_AREA_X + 405, dockY + 55 };
-        POINT pt = { mx, my };
+        RECT bS = srect(25 + 185, dockBaseY, 25 + 285, dockBaseY + 55);
+        RECT bU = srect(25 + 305, dockBaseY, 25 + 405, dockBaseY + 55);
         if (PtInRect(&bS, pt)) { selectedCharInput = 'S'; InvalidateRect(hwnd, NULL, FALSE); return; }
         if (PtInRect(&bU, pt)) { selectedCharInput = 'U'; InvalidateRect(hwnd, NULL, FALSE); return; }
     } else if (selectedGame == 3) {
         for (int i = 0; i < 26; i++) {
-            int bx = BOARD_AREA_X + 22 + (i % 13) * 42;
-            int by = dockY - 5 + (i / 13) * 36;
-            RECT br = { bx, by, bx + 38, by + 32 };
-            if (PtInRect(&br, { mx, my })) {
+            int bx = 25 + 22 + (i % 13) * 42;
+            int by = dockBaseY - 5 + (i / 13) * 36;
+            RECT br = srect(bx, by, bx + 38, by + 32);
+            if (PtInRect(&br, pt)) {
                 selectedCharInput = 'A' + i;
                 InvalidateRect(hwnd, NULL, FALSE);
                 return;
@@ -610,9 +702,9 @@ void handleBoardClick(HWND hwnd, int mx, int my) {
         }
     } else if (selectedGame == 8) {
         for (int num = 1; num <= 9; num++) {
-            int bx = BOARD_AREA_X + 38 + (num - 1) * 58;
-            RECT br = { bx, dockY + 5, bx + 50, dockY + 50 };
-            if (PtInRect(&br, { mx, my })) {
+            int bx = 25 + 38 + (num - 1) * 58;
+            RECT br = srect(bx, dockBaseY + 5, bx + 50, dockBaseY + 50);
+            if (PtInRect(&br, pt)) {
                 selectedNumInput = num;
                 InvalidateRect(hwnd, NULL, FALSE);
                 return;
@@ -630,7 +722,7 @@ void handleBoardClick(HWND hwnd, int mx, int my) {
         for (int c = 0; c < cols; c++) {
             RECT cell = { startX + c * (cellSize + gap), startY + r * (cellSize + gap),
                           startX + c * (cellSize + gap) + cellSize, startY + r * (cellSize + gap) + cellSize };
-            if (PtInRect(&cell, { mx, my })) {
+            if (PtInRect(&cell, pt)) {
                 clickedR = r;
                 clickedC = c;
                 break;
@@ -699,6 +791,29 @@ void handleBoardClick(HWND hwnd, int mx, int my) {
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
+        case WM_SIZE: {
+            winW = max(640, (int)LOWORD(lParam));
+            winH = max(440, (int)HIWORD(lParam));
+            updateEditBoxes();
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
+
+        case WM_KEYDOWN: {
+            if (wParam == VK_F11 || (wParam == VK_ESCAPE && isFullscreen)) {
+                toggleFullscreen(hwnd);
+            }
+            return 0;
+        }
+
+        case WM_CTLCOLOREDIT: {
+            HDC hdcEdit = (HDC)wParam;
+            SetTextColor(hdcEdit, COL_TEXT);
+            SetBkColor(hdcEdit, COL_CARD);
+            if (!hEditBrush) hEditBrush = CreateSolidBrush(COL_CARD);
+            return (INT_PTR)hEditBrush;
+        }
+
         case WM_TIMER: {
             if (wParam == 1 && isGameInProgress() && isCurrentTurnAI()) {
                 KillTimer(hwnd, 1);
@@ -734,7 +849,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             POINT pt = { mx, my };
 
             if (currentScreen == SCREEN_MENU) {
-                // 1. تحديد لعبة من الشبكة العلوية
+                updateMenuRects();
                 for (int i = 0; i < 11; i++) {
                     if (PtInRect(&gameCardRects[i], pt)) {
                         selectedGame = i;
@@ -743,7 +858,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     }
                 }
 
-                // 2. اختيار نوع Player 1 أو Player 2 من الأزرار المنفصلة
                 for (int k = 0; k < 3; k++) {
                     if (PtInRect(&p1OptRects[k], pt)) {
                         p1Type = indexToPlayerType(k);
@@ -757,19 +871,22 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     }
                 }
 
-                // 3. بدء المباراة عند الضغط على START MATCH
-                if (PtInRect(&btnStartMatchRect, pt)) {
+                RECT btnStart = getStartMatchRect();
+                if (PtInRect(&btnStart, pt)) {
                     startSelectedGame(hwnd, true);
                     return 0;
                 }
             } else {
-                if (PtInRect(&btnRestartRect, pt)) {
+                RECT btnR = getRestartRect();
+                if (PtInRect(&btnR, pt)) {
                     startSelectedGame(hwnd, false);
                     return 0;
                 }
-                if (PtInRect(&btnMenuRect, pt)) {
+                RECT btnM = getMenuRect();
+                if (PtInRect(&btnM, pt)) {
                     KillTimer(hwnd, 1);
                     currentScreen = SCREEN_MENU;
+                    updateEditBoxes();
                     InvalidateRect(hwnd, NULL, FALSE);
                     return 0;
                 }
@@ -783,10 +900,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             HDC hdc = BeginPaint(hwnd, &ps);
 
             HDC memDC = CreateCompatibleDC(hdc);
-            HBITMAP memBmp = CreateCompatibleBitmap(hdc, WIN_W, WIN_H);
+            HBITMAP memBmp = CreateCompatibleBitmap(hdc, winW, winH);
             HGDIOBJ oldBmp = SelectObject(memDC, memBmp);
 
-            RECT full = { 0, 0, WIN_W, WIN_H };
+            RECT full = { 0, 0, winW, winH };
             HBRUSH bgBrush = CreateSolidBrush(COL_BG);
             FillRect(memDC, &full, bgBrush);
             DeleteObject(bgBrush);
@@ -798,7 +915,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 drawSidebar(memDC);
             }
 
-            BitBlt(hdc, 0, 0, WIN_W, WIN_H, memDC, 0, 0, SRCCOPY);
+            BitBlt(hdc, 0, 0, winW, winH, memDC, 0, 0, SRCCOPY);
 
             SelectObject(memDC, oldBmp);
             DeleteObject(memBmp);
@@ -809,6 +926,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
         case WM_DESTROY:
             KillTimer(hwnd, 1);
+            if (hEditFont) DeleteObject(hEditFont);
+            if (hEditBrush) DeleteObject(hEditBrush);
             PostQuitMessage(0);
             return 0;
     }
@@ -826,19 +945,29 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
 
     RegisterClassA(&wc);
 
-    RECT wr = { 0, 0, WIN_W, WIN_H };
-    AdjustWindowRect(&wr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE);
+    RECT wr = { 0, 0, BASE_W, BASE_H };
+    AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
 
     HWND hwnd = CreateWindowExA(
         0, CLASS_NAME, "CS213 Board Game Suite - Native Win32 GUI",
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top,
         NULL, NULL, hInstance, NULL
     );
 
     if (!hwnd) return 0;
 
-    ShowWindow(hwnd, nCmdShow);
+    hEditP1 = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "Player 1",
+                              WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                              0, 0, 100, 25, hwnd, (HMENU)101, hInstance, NULL);
+    hEditP2 = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "Player 2",
+                              WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                              0, 0, 100, 25, hwnd, (HMENU)102, hInstance, NULL);
+    SendMessage(hEditP1, EM_SETLIMITTEXT, 18, 0);
+    SendMessage(hEditP2, EM_SETLIMITTEXT, 18, 0);
+
+    ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+    updateEditBoxes();
 
     MSG msg = {};
     while (GetMessage(&msg, NULL, 0, 0)) {
