@@ -104,7 +104,8 @@ bool FourByFourBoard::is_win(const bgf::Player<char>& player) const {
 }
 
 bool FourByFourBoard::is_draw(const bgf::Player<char>& player) const {
-    return (n_moves >= 100 || get_valid_moves(player.get_symbol()).empty()) && !is_win(player);
+    char opp = (player.get_symbol() == 'X') ? 'O' : 'X';
+    return (n_moves >= 100 || get_valid_moves(opp).empty()) && !is_win(player);
 }
 
 unique_ptr<bgf::Board<char>> FourByFourBoard::clone() const {

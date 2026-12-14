@@ -74,7 +74,7 @@ array<shared_ptr<bgf::Player<char>>, 2> InfinityUI::setup_players() {
         string name = prompt_player_name(label);
         bgf::PlayerType type = prompt_player_type(label);
 
-        if (type == bgf::PlayerType::RANDOM) {
+        if (type == bgf::PlayerType::RANDOM || type == bgf::PlayerType::AI) {
             return make_shared<bgf::RandomPlayer<char>>(name, symbol);
         }
         return make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);

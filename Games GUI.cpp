@@ -1,3 +1,5 @@
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <string>
 #include <vector>
@@ -81,7 +83,7 @@ shared_ptr<Board<int>> intBoard = nullptr;
 shared_ptr<GameEngine<int>> intEngine = nullptr;
 
 int winsP1 = 0, winsP2 = 0;
-char selectedCharInput = 'S';
+char selectedCharInput = 'A';
 int selectedNumInput = 1;
 int selFromR = -1, selFromC = -1;
 
@@ -317,7 +319,7 @@ void startSelectedGame(HWND hwnd, bool resetWins = false) {
         };
 
         charEngine = make_shared<GameEngine<char>>(charBoard, players, nullptr);
-        selectedCharInput = (selectedGame == 0) ? 'S' : 'A';
+        selectedCharInput = 'A';
     }
 
     currentScreen = SCREEN_GAME;
@@ -429,8 +431,9 @@ void drawMainMenu(HDC hdc) {
 
     int dotD = smin(22);
     HBRUSH rBrush = CreateSolidBrush(COL_RED);
-    SelectObject(hdc, rBrush);
+    HGDIOBJ oldR = SelectObject(hdc, rBrush);
     Ellipse(hdc, sx(p1Left + 16), sy(448 + 14), sx(p1Left + 16) + dotD, sy(448 + 14) + dotD);
+    SelectObject(hdc, oldR);
     DeleteObject(rBrush);
     drawTextCenter(hdc, "P1 Name:", srect(p1Left + 40, 448 + 10, p1Left + 125, 448 + 40), COL_TEXT, sf(15), true);
 
@@ -446,8 +449,9 @@ void drawMainMenu(HDC hdc) {
     drawRoundBox(hdc, p2Box, smin(12), COL_PANEL, RGB(65, 78, 105), 1);
 
     HBRUSH yBrush = CreateSolidBrush(COL_YELLOW);
-    SelectObject(hdc, yBrush);
+    HGDIOBJ oldY = SelectObject(hdc, yBrush);
     Ellipse(hdc, sx(p2Left + 16), sy(448 + 14), sx(p2Left + 16) + dotD, sy(448 + 14) + dotD);
+    SelectObject(hdc, oldY);
     DeleteObject(yBrush);
     drawTextCenter(hdc, "P2 Name:", srect(p2Left + 40, 448 + 10, p2Left + 125, 448 + 40), COL_TEXT, sf(15), true);
 
@@ -468,7 +472,7 @@ void drawMainMenu(HDC hdc) {
 }
 
 void getGridMetrics(int rows, int cols, int& cellSize, int& gap, int& startX, int& startY, int& dockH) {
-    bool hasDock = (selectedGame == 0 || selectedGame == 3 || selectedGame == 6 || selectedGame == 8);
+    bool hasDock = (selectedGame == 3 || selectedGame == 6 || selectedGame == 8);
     dockH = hasDock ? sy(85) : 0;
 
     int areaX = sx(25), areaY = sy(25);
@@ -556,14 +560,7 @@ void drawGameBoard(HDC hdc) {
     }
 
     int dockBaseY = 25 + 600 - 78;
-    if (selectedGame == 0) {
-        RECT bS = srect(25 + 185, dockBaseY, 25 + 285, dockBaseY + 55);
-        RECT bU = srect(25 + 305, dockBaseY, 25 + 405, dockBaseY + 55);
-        drawRoundBox(hdc, bS, smin(10), selectedCharInput == 'S' ? COL_RED : COL_CARD, COL_TEXT, selectedCharInput == 'S' ? 2 : 1);
-        drawTextCenter(hdc, "Place S", bS, COL_TEXT, sf(18));
-        drawRoundBox(hdc, bU, smin(10), selectedCharInput == 'U' ? COL_YELLOW : COL_CARD, COL_TEXT, selectedCharInput == 'U' ? 2 : 1);
-        drawTextCenter(hdc, "Place U", bU, selectedCharInput == 'U' ? RGB(30, 35, 45) : COL_TEXT, sf(18));
-    } else if (selectedGame == 3) {
+    if (selectedGame == 3) {
         for (int i = 0; i < 26; i++) {
             int rowIdx = i / 13;
             int colIdx = i % 13;
@@ -602,8 +599,9 @@ void drawSidebar(HDC hdc) {
     int avatarD = smin(50);
     RECT p1Cir = { sx(635 + 58), sy(82), sx(635 + 58) + avatarD, sy(82) + avatarD };
     HBRUSH bBlue = CreateSolidBrush(RGB(55, 130, 195));
-    SelectObject(hdc, bBlue);
+    HGDIOBJ oldBlue = SelectObject(hdc, bBlue);
     Ellipse(hdc, p1Cir.left, p1Cir.top, p1Cir.right, p1Cir.bottom);
+    SelectObject(hdc, oldBlue);
     DeleteObject(bBlue);
     drawTextCenter(hdc, playerShortTag(p1Type, 1), p1Cir, COL_TEXT, sf(16));
 
@@ -611,8 +609,9 @@ void drawSidebar(HDC hdc) {
 
     RECT p2Cir = { sx(635 + 205), sy(82), sx(635 + 205) + avatarD, sy(82) + avatarD };
     HBRUSH bYel = CreateSolidBrush(COL_YELLOW);
-    SelectObject(hdc, bYel);
+    HGDIOBJ oldYel = SelectObject(hdc, bYel);
     Ellipse(hdc, p2Cir.left, p2Cir.top, p2Cir.right, p2Cir.bottom);
+    SelectObject(hdc, oldYel);
     DeleteObject(bYel);
     drawTextCenter(hdc, playerShortTag(p2Type, 2), p2Cir, RGB(30, 35, 45), sf(16));
 
@@ -660,13 +659,14 @@ void drawSidebar(HDC hdc) {
     HFONT logFont = CreateFontA(sf(14), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                 OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                 DEFAULT_PITCH | FF_SWISS, "Consolas");
-    SelectObject(hdc, logFont);
+    HGDIOBJ oldLogFont = SelectObject(hdc, logFont);
     SetTextColor(hdc, COL_MUTED);
     for (size_t i = 0; i < moveLog.size(); i++) {
         RECT lineR = { logBox.left + sx(12), logBox.top + sy(10 + (int)i * 29),
                        logBox.right - sx(10), logBox.top + sy(38 + (int)i * 29) };
         DrawTextA(hdc, moveLog[i].c_str(), -1, &lineR, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
+    SelectObject(hdc, oldLogFont);
     DeleteObject(logFont);
 
     RECT btnR = getRestartRect();
@@ -684,12 +684,7 @@ void handleBoardClick(HWND hwnd, int mx, int my) {
     int dockBaseY = 25 + 600 - 78;
     POINT pt = { mx, my };
 
-    if (selectedGame == 0) {
-        RECT bS = srect(25 + 185, dockBaseY, 25 + 285, dockBaseY + 55);
-        RECT bU = srect(25 + 305, dockBaseY, 25 + 405, dockBaseY + 55);
-        if (PtInRect(&bS, pt)) { selectedCharInput = 'S'; InvalidateRect(hwnd, NULL, FALSE); return; }
-        if (PtInRect(&bU, pt)) { selectedCharInput = 'U'; InvalidateRect(hwnd, NULL, FALSE); return; }
-    } else if (selectedGame == 3) {
+    if (selectedGame == 3) {
         for (int i = 0; i < 26; i++) {
             int bx = 25 + 22 + (i % 13) * 42;
             int by = dockBaseY - 5 + (i / 13) * 36;
@@ -736,7 +731,10 @@ void handleBoardClick(HWND hwnd, int mx, int my) {
         Move<int> m(clickedR, clickedC, selectedNumInput);
         if (intEngine->submit_move(m)) {
             addLog("Placed " + to_string(selectedNumInput) + " at (" + to_string(clickedR) + "," + to_string(clickedC) + ")");
-            selectedNumInput = (selectedNumInput % 2 == 1) ? 2 : 1;
+            if (isGameInProgress()) {
+                auto nextMoves = intBoard->get_valid_moves(intEngine->get_current_player().get_symbol());
+                if (!nextMoves.empty()) selectedNumInput = nextMoves[0].get_symbol();
+            }
             moved = true;
         }
     } else if (selectedGame == 6) {
@@ -757,7 +755,7 @@ void handleBoardClick(HWND hwnd, int mx, int my) {
         }
     } else {
         char sym = charEngine->get_current_player().get_symbol();
-        if (selectedGame == 0 || selectedGame == 3) sym = selectedCharInput;
+        if (selectedGame == 3) sym = selectedCharInput;
         int targetR = (selectedGame == 1) ? 0 : clickedR;
 
         Move<char> m(targetR, clickedC, sym);
@@ -822,7 +820,13 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 string actor = (curT == PlayerType::RANDOM) ? "Bot" : "AI";
 
                 if (isNumericalGame()) {
-                    if (intEngine->step_ai()) addLog(actor + " played a number");
+                    if (intEngine->step_ai()) {
+                        addLog(actor + " played a number");
+                        if (isGameInProgress()) {
+                            auto nextMoves = intBoard->get_valid_moves(intEngine->get_current_player().get_symbol());
+                            if (!nextMoves.empty()) selectedNumInput = nextMoves[0].get_symbol();
+                        }
+                    }
                 } else {
                     if (charEngine->step_ai()) addLog(actor + " made a move");
                 }

@@ -139,7 +139,7 @@ int DiamondAIPlayer::evaluate(const DiamondBoard& b) const {
     return score;
 }
 
-int DiamondAIPlayer::minimax(DiamondBoard& sim_board, int depth, int max_depth, bool is_maximizing) const {
+int DiamondAIPlayer::minimax(DiamondBoard& sim_board, int depth, int max_depth, int alpha, int beta, bool is_maximizing) const {
     bgf::Player<char> self_probe(this->name, this->symbol, bgf::PlayerType::AI);
     bgf::Player<char> opp_probe("Opponent", opponent_symbol(), bgf::PlayerType::HUMAN);
 
@@ -153,8 +153,10 @@ int DiamondAIPlayer::minimax(DiamondBoard& sim_board, int depth, int max_depth, 
         int best = std::numeric_limits<int>::min();
         for (const auto& m : sim_board.get_valid_moves(this->symbol)) {
             sim_board.update_board(m);
-            best = std::max(best, minimax(sim_board, depth + 1, max_depth, false));
+            best = std::max(best, minimax(sim_board, depth + 1, max_depth, alpha, beta, false));
             sim_board.undo_move(m);
+            alpha = std::max(alpha, best);
+            if (beta <= alpha) break;
         }
         return best;
     }
@@ -162,8 +164,10 @@ int DiamondAIPlayer::minimax(DiamondBoard& sim_board, int depth, int max_depth, 
         int best = std::numeric_limits<int>::max();
         for (const auto& m : sim_board.get_valid_moves(opponent_symbol())) {
             sim_board.update_board(m);
-            best = std::min(best, minimax(sim_board, depth + 1, max_depth, true));
+            best = std::min(best, minimax(sim_board, depth + 1, max_depth, alpha, beta, true));
             sim_board.undo_move(m);
+            beta = std::min(beta, best);
+            if (beta <= alpha) break;
         }
         return best;
     }
@@ -188,11 +192,11 @@ std::optional<bgf::Move<char>> DiamondAIPlayer::choose_move() {
 
     int best_score = std::numeric_limits<int>::min();
     std::optional<bgf::Move<char>> best_move = std::nullopt;
-    const int max_depth = 5;
+    const int max_depth = (moves.size() > 8) ? 4 : 5;
 
     for (const auto& m : moves) {
         sim_board.update_board(m);
-        int score = minimax(sim_board, 0, max_depth, false);
+        int score = minimax(sim_board, 0, max_depth, best_score, std::numeric_limits<int>::max(), false);
         sim_board.undo_move(m);
 
         if (score > best_score) {

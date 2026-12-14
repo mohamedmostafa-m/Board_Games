@@ -1,5 +1,6 @@
 #include "Pyramid Tic-Tac-Toe.h"
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <limits>
 

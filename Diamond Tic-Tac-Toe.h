@@ -30,7 +30,7 @@ class DiamondAIPlayer : public bgf::Player<char> {
 private:
     char opponent_symbol() const;
     int evaluate(const DiamondBoard& b) const;
-    int minimax(DiamondBoard& sim_board, int depth, int max_depth, bool is_maximizing) const;
+    int minimax(DiamondBoard& sim_board, int depth, int max_depth, int alpha, int beta, bool is_maximizing) const;
 
 public:
     DiamondAIPlayer(std::string name, char symbol);

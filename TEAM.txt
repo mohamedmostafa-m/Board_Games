@@ -1,22 +1,32 @@
 // File with team details and who did which part of the code
-SECTION:       S19,S20
+SECTION:        S19,S20
+ZIP_FILE:       A3_S19_S20_Part2_Mahetab_20250037_20250349_20250743_20251353.zip
 
-ZIP_FILE:      A3_S19_S20_Part1_Mahetab_20250037_20250349_20250743_20251353.zip
+ID1:            20250037
+NAME1:          Ahmed Adel
+FILES1:         Numerical Tic-Tac-Toe.h, Numerical Tic-Tac-Toe.cpp, Memory Tic-Tac-Toe.h,
+                Memory Tic-Tac-Toe.cpp, Infinity Tic-Tac-Toe.h, Infinity Tic-Tac-Toe.cpp,
+                SUS.h, SUS.cpp, Four-in-a-row.h, Four-in-a-row.cpp
 
-ID1:           20250037
-NAME1:         Ahmed Adel
-FILES1:        Numerical Tic-Tac-Toe.h, Numerical Tic-Tac-Toe.cpp
+ID2:            20250349
+NAME2:          Abdelrahman Ahmed
+FILES2:         Numerical Tic-Tac-Toe.h, Numerical Tic-Tac-Toe.cpp, Memory Tic-Tac-Toe.h,
+                Memory Tic-Tac-Toe.cpp, Infinity Tic-Tac-Toe.h, Infinity Tic-Tac-Toe.cpp,
+                5x5 Tic-Tac-Toe.h, 5x5 Tic-Tac-Toe.cpp, Word Tic-Tac-Toe.h, Word Tic-Tac-Toe.cpp
 
-ID2:           20250349
-NAME2:         Abdelrahman Ahmed
-FILES2:        Memory Tic-Tac-Toe.h, Memory Tic-Tac-Toe.cpp
+ID3:            20250743
+NAME3:          Yahia Ahmed
+FILES3:         Numerical Tic-Tac-Toe.h, Numerical Tic-Tac-Toe.cpp, Memory Tic-Tac-Toe.h,
+                Memory Tic-Tac-Toe.cpp, Infinity Tic-Tac-Toe.h, Infinity Tic-Tac-Toe.cpp,
+                Misere Tic-Tac-Toe.h, Misere Tic-Tac-Toe.cpp, Diamond Tic-Tac-Toe.h, Diamond Tic-Tac-Toe.cpp
 
-ID3:           20250743
-NAME3:         Yahia Ahmed
-FILES3:        Memory Tic-Tac-Toe.h, Memory Tic-Tac-Toe.cpp
+ID4:            20251353
+NAME4:          Mohamed Mostafa
+FILES4:         Numerical Tic-Tac-Toe.h, Numerical Tic-Tac-Toe.cpp, Memory Tic-Tac-Toe.h,
+                Memory Tic-Tac-Toe.cpp, Infinity Tic-Tac-Toe.h, Infinity Tic-Tac-Toe.cpp,
+                4x4 Tic-Tac-Toe.h, 4x4 Tic-Tac-Toe.cpp, Pyramid Tic-Tac-Toe.h, Pyramid Tic-Tac-Toe.cpp
 
-ID4:           20251353
-NAME4:         Mohamed Mostafa
-FILES4:        Numerical Tic-Tac-Toe.h, Numerical Tic-Tac-Toe.cpp
-
-GITHUB:        https://github.com/mohamedmostafa-m/Board_Games.git
+SHARED_FILES:   main.cpp (Unified Menu), Games GUI.cpp (Windows GUI Bonus), run_gui.bat, dic.txt
+BONUS:          Smart AI (All 8 individual games) + Windows GUI (All 11 games)
+GITHUB:         https://github.com/mohamedmostafa-m/Board_Games.git
+VIDEO_DEMO:     https://youtu.be/kqHhUHvzZGU?si=l6bXkn8DlIq0uwXn

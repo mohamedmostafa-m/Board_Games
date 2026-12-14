@@ -24,4 +24,4 @@ public:
     std::optional<bgf::Move<char>> get_human_move(const bgf::Player<char>& player) override;
 };
 
-void run_memory_game(); //coding
+void run_memory_game();
